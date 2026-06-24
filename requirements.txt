@@ -1,0 +1,27 @@
+# --- core ---
+httpx>=0.27,<1.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+python-dotenv>=1.0,<2.0
+tenacity>=8.3,<10.0
+structlog>=24.1,<26.0
+
+# --- api / frontend ---
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+jinja2>=3.1,<4.0
+
+# --- mcp ---
+mcp>=1.2,<2.0
+
+# --- web retriever ---
+duckduckgo-search>=6.2,<8.0
+
+# --- rate limiting ---
+slowapi>=0.1.9,<1.0
+
+# --- optional, gated behind env flags ---
+# install on demand:
+#   pip install sentence-transformers   # cross-encoder rerank
+#   pip install presidio-analyzer presidio-anonymizer   # PII
+#   pip install langsmith                # tracing

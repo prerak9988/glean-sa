@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Glean SA — RAG Chatbot</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #161a22;
+      --panel-2: #1d2230;
+      --text: #e6e8ee;
+      --muted: #9aa3b2;
+      --accent: #5b8cff;
+      --accent-2: #7aa2ff;
+      --user: #2a3550;
+      --bot: #1a2030;
+      --warn: #ffb86b;
+      --bad: #ff6b6b;
+      --good: #7ee787;
+      --border: #262c3a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    header .sub { color: var(--muted); font-size: 12px; }
+    header .pill {
+      margin-left: auto;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .msg { max-width: 820px; width: 100%; }
+    .msg.user { align-self: flex-end; }
+    .msg.bot  { align-self: flex-start; }
+    .bubble {
+      padding: 12px 14px;
+      border-radius: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .msg.user .bubble { background: var(--user); border: 1px solid var(--border); }
+    .msg.bot  .bubble { background: var(--bot);  border: 1px solid var(--border); }
+    .meta {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .badge.good { color: var(--good); }
+    .badge.warn { color: var(--warn); }
+    .badge.bad  { color: var(--bad); }
+    .sources {
+      margin-top: 8px;
+      display: grid;
+      gap: 6px;
+    }
+    .source {
+      font-size: 12px;
+      padding: 8px 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .source a { color: var(--accent-2); text-decoration: none; }
+    .source a:hover { text-decoration: underline; }
+    .source .snip { color: var(--muted); margin-top: 4px; font-size: 11px; }
+    form#composer {
+      border-top: 1px solid var(--border);
+      padding: 14px 20px;
+      background: var(--panel);
+      display: flex;
+      gap: 10px;
+    }
+    #q {
+      flex: 1;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      resize: none;
+      font-family: inherit;
+      max-height: 140px;
+    }
+    #q:focus { outline: 2px solid var(--accent); }
+    button {
+      background: var(--accent);
+      color: white;
+      border: 0;
+      padding: 0 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .typing { color: var(--muted); font-style: italic; font-size: 12px; }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      margin-top: 20vh;
+      font-size: 14px;
+    }
+    .empty .examples {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+    .example {
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .example:hover { background: var(--panel-2); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Glean SA — Advanced RAG</h1>
+    <span class="sub" id="dsLabel">datasource: …</span>
+    <span class="pill" id="healthPill">checking…</span>
+  </header>
+  <div id="chat">
+    <div class="empty" id="empty">
+      Ask anything about the indexed documents.
+      <div class="examples">
+        <div class="example">What is Acme's remote work policy?</div>
+        <div class="example">How do I submit an expense report?</div>
+        <div class="example">When should I declare a SEV1 incident?</div>
+        <div class="example">What are the breaking changes that require a new API major version?</div>
+      </div>
+    </div>
+  </div>
+  <form id="composer">
+    <textarea id="q" rows="1" placeholder="Ask a question… (Enter to send, Shift+Enter for newline)"></textarea>
+    <button type="submit" id="send">Send</button>
+  </form>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const empty = document.getElementById("empty");
+    const form = document.getElementById("composer");
+    const q = document.getElementById("q");
+    const send = document.getElementById("send");
+    const healthPill = document.getElementById("healthPill");
+    const dsLabel = document.getElementById("dsLabel");
+
+    // Auto-grow textarea
+    q.addEventListener("input", () => {
+      q.style.height = "auto";
+      q.style.height = Math.min(q.scrollHeight, 140) + "px";
+    });
+
+    // Enter to send, Shift+Enter for newline
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    // Example chips
+    document.querySelectorAll(".example").forEach((el) => {
+      el.addEventListener("click", () => {
+        q.value = el.textContent.trim();
+        q.dispatchEvent(new Event("input"));
+        form.requestSubmit();
+      });
+    });
+
+    function escapeHtml(s) {
+      return (s || "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function fmtDate(epoch) {
+      if (!epoch) return "";
+      try {
+        return new Date(epoch * 1000).toISOString().slice(0, 10);
+      } catch { return ""; }
+    }
+
+    function appendMsg(role, html) {
+      empty.style.display = "none";
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + role;
+      wrap.innerHTML = `<div class="bubble">${html}</div>`;
+      chat.appendChild(wrap);
+      chat.scrollTop = chat.scrollHeight;
+      return wrap;
+    }
+
+    function renderBotMsg(data) {
+      const groundednessBadge =
+        data.groundedness_score == null
+          ? ""
+          : `<span class="badge ${data.groundedness_score >= 0.8 ? "good" : data.groundedness_score >= 0.5 ? "warn" : "bad"}">grounded: ${data.groundedness_score.toFixed(2)}</span>`;
+      const routeBadge = `<span class="badge">route: ${escapeHtml(data.route)}</span>`;
+      const blockedBadge = data.blocked_by_guardrail
+        ? `<span class="badge bad">blocked: ${escapeHtml(data.blocked_by_guardrail)}</span>`
+        : "";
+      const traceBadge = `<span class="badge">trace: ${escapeHtml(data.trace_id)}</span>`;
+      let sourcesHtml = "";
+      if (data.sources && data.sources.length) {
+        sourcesHtml = `<div class="sources">${data.sources
+          .map(
+            (s) => `<div class="source">
+              <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title)}</a>
+              ${s.updated_at_epoch ? `<span class="badge" style="margin-left:8px">${fmtDate(s.updated_at_epoch)}</span>` : ""}
+              <div class="snip">${escapeHtml((s.snippet || "").slice(0, 280))}</div>
+            </div>`
+          )
+          .join("")}</div>`;
+      }
+      return `<div>${escapeHtml(data.answer)}</div>
+        <div class="meta">${routeBadge}${groundednessBadge}${blockedBadge}${traceBadge}</div>
+        ${sourcesHtml}`;
+    }
+
+    async function ask(question) {
+      appendMsg("user", escapeHtml(question));
+      const botEl = appendMsg("bot", `<span class="typing">thinking…</span>`);
+      send.disabled = true;
+      try {
+        const r = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question }),
+        });
+        const data = await r.json();
+        if (!r.ok) {
+          botEl.querySelector(".bubble").innerHTML =
+            `<span class="badge bad">error</span> ${escapeHtml(data.detail || r.statusText)}`;
+        } else {
+          botEl.querySelector(".bubble").innerHTML = renderBotMsg(data);
+        }
+      } catch (e) {
+        botEl.querySelector(".bubble").innerHTML =
+          `<span class="badge bad">network error</span> ${escapeHtml(String(e))}`;
+      } finally {
+        send.disabled = false;
+        q.focus();
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = q.value.trim();
+      if (!v) return;
+      q.value = "";
+      q.style.height = "auto";
+      ask(v);
+    });
+
+    // Health probe
+    fetch("/healthz")
+      .then((r) => r.json())
+      .then((h) => {
+        dsLabel.textContent = `datasource: ${h.datasource}`;
+        const ok = h.client_token_set === "yes" && h.indexing_token_set === "yes";
+        healthPill.textContent = ok ? `connected · ${h.instance}` : `missing tokens`;
+        healthPill.style.color = ok ? "var(--good)" : "var(--bad)";
+      })
+      .catch(() => {
+        healthPill.textContent = "backend offline";
+        healthPill.style.color = "var(--bad)";
+      });
+  </script>
+</body>
+</html>
