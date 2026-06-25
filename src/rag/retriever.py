@@ -76,7 +76,10 @@ def retrieve_web(query: str, *, top_k: int, act_as: str | None = None) -> list[R
     Falls back gracefully if the package is not installed.
     """
     try:
-        from duckduckgo_search import DDGS  # lazy import — optional dep
+        try:
+            from ddgs import DDGS  # package renamed from duckduckgo_search to ddgs
+        except ImportError:
+            from duckduckgo_search import DDGS  # fallback for older installs
     except ImportError:
         log.warning("retrieve.web.ddgs_not_installed", hint="pip install duckduckgo-search")
         return []

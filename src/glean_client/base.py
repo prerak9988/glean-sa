@@ -77,6 +77,15 @@ class BaseGleanClient:
         log.debug("glean.request", path=path)
         resp = self._client.post(url, json=payload)
         if resp.status_code >= 400:
+            # User tokens don't support X-Glean-ActAs — strip and retry once.
+            if resp.status_code == 400 and "Header not allowed for user tokens" in resp.text:
+                log.warning("glean.act_as_not_supported", note="Retrying without X-Glean-ActAs")
+                self._client.headers.pop("X-Glean-ActAs", None)
+                resp = self._client.post(url, json=payload)
+                if resp.status_code < 400:
+                    if not resp.content:
+                        return {}
+                    return resp.json()
             err = GleanAPIError(resp.status_code, resp.text, str(resp.request.url))
             if _is_retryable(err):
                 log.warning("glean.retryable_error", status=resp.status_code, path=path)
